@@ -7,7 +7,7 @@ import time
 
 
 # ============================================================
-# EVALUACION DEL ESTADO DEL AGV
+# EVALUACION DEL ESTADO DEL AGV.
 # ============================================================
 
 def evaluate_status(trama):
