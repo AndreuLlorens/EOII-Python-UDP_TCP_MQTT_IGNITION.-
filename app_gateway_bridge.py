@@ -1,4 +1,5 @@
 <<<<<<< HEAD
+<<<<<<< HEAD
 
 import socket
 import json
@@ -631,6 +632,8 @@ if __name__ == "__main__":
     # Iniciamos el Bridge.
     bridge.start_bridge()
 =======
+=======
+>>>>>>> 705d383 (Commit only with the class of UDP the var doesn't change there are constants)
 """
 
 
@@ -1267,5 +1270,9 @@ if __name__ == "__main__":
 
     # Iniciamos el Bridge.
     bridge.start_bridge()
+<<<<<<< HEAD
+    
+>>>>>>> 705d383 (Commit only with the class of UDP the var doesn't change there are constants)
+=======
     
 >>>>>>> 705d383 (Commit only with the class of UDP the var doesn't change there are constants)
