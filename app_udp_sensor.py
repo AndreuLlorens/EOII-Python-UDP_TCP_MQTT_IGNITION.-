@@ -7,9 +7,11 @@ import socket
 import json
 import time
 import random 
+import threading
 from datetime import datetime # Importamos la libreria datetime para obtener la fecha y hora actual
 
 
+SEMAPHORE = threading.Condition()
 
 DIRECTION_TO_GATEWAY = 3000
 DIRECTION_TO_IGNITION = 3001
@@ -70,26 +72,49 @@ def init_AGV_var():
     AGV_STATUS = 'OFF'
 
 
-def main():
+def send_UDP_task():
+    #initilatze UDP 
     UDP_socket = create_UDP()
     server_adress_gateway = asign_port_to_send(DIRECTION_TO_GATEWAY)
     server_adress_ignition = asign_port_to_send(DIRECTION_TO_IGNITION)    
 
-    init_AGV_var()
-
     while True:
-
-        Message = json.dumps(createjson(
-            AGV_ID, AGV_SEQ, datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            AGV_POS_X, AGV_POS_Y, AGV_BATTERY, AGV_TEMP_MOTOR, AGV_STATUS
-        )).encode("utf-8")
+        with SEMAPHORE: 
+            Message = json.dumps(createjson(
+                AGV_ID, AGV_SEQ, datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                AGV_POS_X, AGV_POS_Y, AGV_BATTERY, AGV_TEMP_MOTOR, AGV_STATUS
+            )).encode("utf-8")
+    
         UDP_socket.sendto(Message, server_adress_gateway)
         UDP_socket.sendto(Message, server_adress_ignition)
 
 
         time.sleep(DELAY_UDP_SEND_MESSAGES)
-        update_AGV_Var()
-
     udp_socket.close()
 
+
+def update_AGV_var():
+    init_AGV_var()
+    while True:
+        with SEMAPHORE: 
+            if(AGV_BATTERY <= 0):
+                while(AGV_BATTERY < 100):
+                    AGV_BATTERY = AGV_BATTERY + 1
+            else:
+                update_AGV_var()
+
+
+def main():
+
+    t1 = threading.Thread(target=send_UDP_task)
+    t2 = threading.Thread(target=update_AGV_var)
+
+    t1.start()
+    t2.start()
+
+
+
 main()
+
+
+
