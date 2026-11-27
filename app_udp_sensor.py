@@ -18,14 +18,17 @@ DELAY_UDP_SEND_MESSAGES = float(0.5)
 SIZE_OF_MESSAGE_SERVER_BRIDGE_UDP = 4096
 TIME_TO_CHECK_UDP_JSON_LOST = 0.6
 
-
-
+#charge var 
+AGV_BATTERY_GO_TO_CHARGE = 15.0
+CHARGE_POINTS = float(2.0)
+CHARGE_BATTERY_PERDIOD = float(1)
+LIMIT_BATTERY_TO_RESTART_WORKING = float(95.0)
 
 class AGV(threading.Thread):
     def __init__ (self, id, seq, timestamp, pos_x, pos_y, battery, temp_motor, status):
         super().__init__()
         self.id = str(id)
-        self.seq = str(seq)
+        self.seq = int(seq)
         self.timestamp = str(timestamp)
         self.pos_x = float(pos_x)
         self.pos_y = float(pos_y)
@@ -34,7 +37,7 @@ class AGV(threading.Thread):
         self.status = str(status)
 
         self.semaphore = threading.Condition()
-    
+        self.semaphore_battery = threading.Condition()
     def run(self):
         self.udpate_AGV_var_task()
         self.UDP_task() #this is not a thread it can be a thread but is the main thread only 
@@ -93,11 +96,35 @@ class AGV(threading.Thread):
         while True:
             with self.semaphore: 
                 #i need to fix the rest of var seq, and status 
+                self.seq = self.seq + 1
                 self.timestamp = datetime.now()
-                self.battery = max(0.0,  self.battery -1 )
+                self.battery = max(0.0,  self.battery - 1.0 )
+                anterior_x = self.pos_x
+                anterior_y = self.pos_y
                 self.pos_x = random.randint(-1, 1) + self.pos_x
                 self.pos_y = random.randint(-1, 1) + self.pos_y
+                
+                #check if the pos change 
+                if(self.pos_x == anterior_x and self.pos_y == anterior_y):
+                    self.status = 'IDLE'
+                else:
+                    self.status = 'MOVING'
+
                 self.temp_motor = random.randint(30,42)
+
+                I_need_charge = self.battery
+
+                if(I_need_charge < AGV_BATTERY_GO_TO_CHARGE):
+                    self.status = 'CHARGING'
+
+            #charging zone 
+            if(I_need_charge < AGV_BATTERY_GO_TO_CHARGE):
+                while True:
+                    with self.semaphore:
+                        if(self.battery >= LIMIT_BATTERY_TO_RESTART_WORKING):
+                            break
+                        self.battery += CHARGE_POINTS
+                    time.sleep(CHARGE_BATTERY_PERDIOD)
             time.sleep(UDP_AGV_PERIOD)
     
     def udpate_AGV_var_task(self):
@@ -109,5 +136,5 @@ class AGV(threading.Thread):
 
 
 if __name__ == "__main__":
-    agv1 = AGV("ROBOT_AGV_01", 1, datetime.now(), 1, 1,100, 35.2, "OFF" )
+    agv1 = AGV("ROBOT_AGV_01", 1, datetime.now(), 1, 1,20, 35.2, "OFF" )
     agv1.start()
