@@ -12,7 +12,13 @@ from datetime import datetime
 #glob var 
 DIRECTION_TO_GATEWAY = 3000
 DIRECTION_TO_IGNITION = 3001
+UDP_AGV_PERIOD = float(0.6)
 DELAY_UDP_SEND_MESSAGES = float(0.5)
+
+SIZE_OF_MESSAGE_SERVER_BRIDGE_UDP = 4096
+TIME_TO_CHECK_UDP_JSON_LOST = 0.6
+
+
 
 
 class AGV(threading.Thread):
@@ -26,10 +32,12 @@ class AGV(threading.Thread):
         self.battery = float(battery)
         self.temp_motor = float(temp_motor)
         self.status = str(status)
-        
+
+        self.semaphore = threading.Condition()
     
     def run(self):
-        self.UDP_task()
+        self.udpate_AGV_var_task()
+        self.UDP_task() #this is not a thread it can be a thread but is the main thread only 
 
 
     def create_UDP(self):
@@ -52,19 +60,51 @@ class AGV(threading.Thread):
             UDP_socket = self.create_UDP()
             server_adress_gateway = self.asign_port_to_send(DIRECTION_TO_GATEWAY)
             server_adress_ignition = self.asign_port_to_send(DIRECTION_TO_IGNITION)    
-        
-            while True:
-                    Message = json.dumps(self.createjson(
-                        self.id, self.seq, datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                        self.pos_x, self.pos_y, self.battery, self.temp_motor
-                        ,self.status
-                    )).encode("utf-8")
             
+            UDP_socket.settimeout(TIME_TO_CHECK_UDP_JSON_LOST)
+
+            while True:
+                    with self.semaphore:
+                        Message = json.dumps(self.createjson(
+                            self.id, self.seq, datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                            self.pos_x, self.pos_y, self.battery, self.temp_motor
+                            ,self.status
+                        )).encode("utf-8")
+                
                     UDP_socket.sendto(Message, server_adress_gateway)
                     UDP_socket.sendto(Message, server_adress_ignition)
                     
+
+                    #this fragment only is for check udp_json_lost to send a json
+                    try:
+                        data, bridge_udp = UDP_socket.recvfrom(4096)
+
+                    except socket.timeout:
+                        print("UDP LOST A PACKAGE, THE BRIDGE DOESN'T READ NOTHING (IS UDP)")
+                    except ConnectionResetError: #this exception only is for the python local interpetrer
+                        continue
+
+
+
                     time.sleep(DELAY_UDP_SEND_MESSAGES)
             UDP_socket.close()
+    
+    def update_AGV_var(self):
+        while True:
+            with self.semaphore: 
+                #i need to fix the rest of var seq, and status 
+                self.timestamp = datetime.now()
+                self.battery = max(0.0,  self.battery -1 )
+                self.pos_x = random.randint(-1, 1) + self.pos_x
+                self.pos_y = random.randint(-1, 1) + self.pos_y
+                self.temp_motor = random.randint(30,42)
+            time.sleep(UDP_AGV_PERIOD)
+    
+    def udpate_AGV_var_task(self):
+        #I throw a thread to update the Agv var while the udp is ON 
+        th1 = threading.Thread(target=self.update_AGV_var)
+        th1.start()
+        
 
 
 
