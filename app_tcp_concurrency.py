@@ -7,7 +7,7 @@ import time
 
 
 # ============================================================
-# EVALUACION DEL ESTADO DEL AGV.
+# EVALUACION DEL ESTADO DEL AGV
 # ============================================================
 
 def evaluate_status(trama):
@@ -28,14 +28,11 @@ def evaluate_status(trama):
 
 class MultithreadedTCPApp:
 
-    def __init__(self, port=5000, num_iter=360, process_delay=0):
+    def __init__(self, port=5000, num_iter=360):
 
         self.port = port
         self.num_iter = num_iter
-        self.process_delay = process_delay
-
-        self.total_iter = 0
-        self.lock = threading.Lock()
+        self.process_delay = 0
         self.stop_event = threading.Event()
 
     # --------------------------------------------------------
@@ -61,9 +58,11 @@ class MultithreadedTCPApp:
 
             with conn.makefile("r", encoding="utf-8") as lector:
 
-                for linea in lector:
+                while self.num_iter == 0 or iteraciones < self.num_iter:
 
-                    if iteraciones >= self.num_iter:
+                    linea = lector.readline()
+
+                    if not linea:
                         break
 
                     try:
@@ -98,9 +97,6 @@ class MultithreadedTCPApp:
 
                     iteraciones += 1
 
-                    with self.lock:
-                        self.total_iter += 1
-
         except (ConnectionError, OSError) as error:
 
             print("Error de conexion con", addr, ":", error)
@@ -125,6 +121,7 @@ class MultithreadedTCPApp:
         servidor.bind((direccion_ip, self.port))
 
         servidor.listen()
+        servidor.settimeout(0.5)
 
         print("Servidor TCP escuchando en", direccion_ip, self.port)
 
@@ -138,14 +135,18 @@ class MultithreadedTCPApp:
 
                     conexion, direccion = servidor.accept()
 
-                    hilo = threading.Thread(target=self.client_handler_thread,args=(conexion, direccion))
+                    hilo = threading.Thread(
+                        target=self.client_handler_thread,
+                        args=(conexion, direccion)
+                    )
 
                     hilo.start()
-
                     hilos.append(hilo)
 
-                except OSError:
+                except socket.timeout:
+                    continue
 
+                except OSError:
                     break
 
         except KeyboardInterrupt:
@@ -194,9 +195,14 @@ def self_test(port, clients, num_iter):
                         respuesta = lector.readline()
 
                         if respuesta:
-                            print("Cliente",client_id,"- ACK recibido:",respuesta.strip())
+                            print(
+                                "Cliente", client_id,
+                                "- ACK recibido:", respuesta.strip()
+                            )
+                        else:
+                            break
 
-        except ConnectionError as error:
+        except (ConnectionError, OSError) as error:
 
             print("Error en cliente de prueba:", error)
 
@@ -204,10 +210,12 @@ def self_test(port, clients, num_iter):
 
     for i in range(clients):
 
-        hilo = threading.Thread(target=test_client,args=(i + 1,))
+        hilo = threading.Thread(
+            target=test_client,
+            args=(i + 1,)
+        )
 
         hilo.start()
-
         hilos.append(hilo)
 
     for hilo in hilos:
@@ -220,40 +228,51 @@ def self_test(port, clients, num_iter):
 
 if __name__ == "__main__":
 
-    parser = argparse.ArgumentParser(description="Servidor TCP multihilo para evaluar AGV")
+    parser = argparse.ArgumentParser(
+        description="Servidor TCP multihilo para evaluar AGV"
+    )
 
-    parser.add_argument("--port",type=int,default=5000)
+    parser.add_argument("--port", type=int, default=5000)
 
-    parser.add_argument("--num-iter",type=int,default=360)
+    parser.add_argument("--num-iter", type=int, default=360)
 
-    parser.add_argument("--self-test",action="store_true")
+    parser.add_argument("--self-test", action="store_true")
 
-    parser.add_argument("--clients",type=int,default=2)
+    parser.add_argument("--clients", type=int, default=2)
 
-    parser.add_argument("--process-delay",type=float,default=0)
+    parser.add_argument("--process-delay", type=float, default=0)
 
     args = parser.parse_args()
 
+    # Crear aplicacion
     app = MultithreadedTCPApp(
         port=args.port,
-        num_iter=args.num_iter,
-        process_delay=args.process_delay
+        num_iter=args.num_iter
     )
+
+    app.process_delay = args.process_delay
 
     if args.self_test:
 
         # Iniciar servidor en segundo plano
-        servidor_hilo = threading.Thread(target=app.run_application,daemon=True)
+        servidor_hilo = threading.Thread(
+            target=app.run_application,
+            daemon=True
+        )
 
         servidor_hilo.start()
 
         time.sleep(0.5)
 
         # Ejecutar clientes de prueba
-        self_test(args.port,args.clients,args.num_iter)
+        self_test(args.port, args.clients, args.num_iter)
 
+        # Solicitar parada del servidor
         app.stop_event.set()
+
+        servidor_hilo.join()
 
     else:
 
         app.run_application()
+
