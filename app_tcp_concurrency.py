@@ -42,7 +42,7 @@ class MultithreadedTCPApp:
     def send_json(self, conn, data):
 
         mensaje = json.dumps(data) + "\n"
-        conn.sendall(mensaje.encode("utf-8"))
+        conn.sendall(mensaje.encode())
 
     # --------------------------------------------------------
     # ATENCION DE CADA CLIENTE
