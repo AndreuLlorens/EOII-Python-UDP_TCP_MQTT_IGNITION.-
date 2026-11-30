@@ -8,10 +8,7 @@ from itertools import count as infinite_count
 import paho.mqtt.client as mqtt
 
 
-# ============================================================
-# CONFIGURACIÓN
-# ============================================================
-
+#CONFIGURACION
 DEFAULT_BROKER = "127.0.0.1"
 DEFAULT_PORT = 1883
 DEFAULT_TOPIC_BASE = "planta1/celda1/robots"
@@ -21,20 +18,16 @@ DEFAULT_TIMEOUT = 30
 CONNECTION_TIMEOUT = 10
 SUBSCRIPTION_TIMEOUT = 10
 
+#Callbacks
 
-# ============================================================
-# CALLBACKS MQTT
-# ============================================================
-
+#Callback al conectarse
 def on_connect(client, userdata, flags, rc):
-    """Callback ejecutado cuando el cliente conecta al broker."""
+
 
     if rc == 0:
         userdata["connected"] = True
         print("[MQTT] Conectado correctamente al broker")
-
         subscribe_topic = userdata.get("subscribe_topic")
-
         if subscribe_topic:
             result, mid = client.subscribe(subscribe_topic, qos=0)
 
@@ -45,17 +38,13 @@ def on_connect(client, userdata, flags, rc):
     else:
         print(f"[MQTT] Error de conexión. Código: {rc}")
 
-
+#Callback al subscribirse
 def on_subscribe(client, userdata, mid, granted_qos, properties=None):
-    """Callback ejecutado cuando el broker confirma la suscripción."""
-
     userdata["subscribed"] = True
     print("[MQTT] Suscripción confirmada por el broker.")
 
-
+#Callback al recibir mensaje
 def on_message(client, userdata, msg):
-    """Callback ejecutado cuando llega un mensaje MQTT."""
-
     userdata["received_count"] += 1
 
     try:
@@ -86,13 +75,8 @@ def on_message(client, userdata, msg):
     except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as error:
         print(f"[MQTT] Mensaje recibido con formato incorrecto: {error}")
 
-
-# ============================================================
-# CREACIÓN Y CONEXIÓN DEL CLIENTE
-# ============================================================
-
+#Creación cliente
 def create_mqtt_client(topic_base=None):
-    """Crea un cliente MQTT y configura sus callbacks."""
 
     userdata = {
         "connected": False,
@@ -110,7 +94,6 @@ def create_mqtt_client(topic_base=None):
         client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION1)
     else:
         client = mqtt.Client()
-
     client.user_data_set(userdata)
     client.on_connect = on_connect
     client.on_subscribe = on_subscribe
@@ -118,9 +101,8 @@ def create_mqtt_client(topic_base=None):
 
     return client, userdata
 
-
+#Conecta
 def connect_mqtt_client(client, userdata, broker, port):
-    """Conecta al broker y espera la confirmación de conexión."""
 
     print(f"[MQTT] Conectando a {broker}:{port}...")
     client.connect(broker, port, keepalive=60)
@@ -136,12 +118,9 @@ def connect_mqtt_client(client, userdata, broker, port):
         if result != mqtt.MQTT_ERR_SUCCESS:
             raise RuntimeError(f"Error durante la conexión MQTT. Código: {result}")
 
-
-def wait_for_subscription(client, userdata):
-    """Espera hasta que el broker confirme la suscripción."""
-
+#Espera hasta que el broker confirme la suscripción.
+def wait_for_subscription(client, userdata):   
     start_time = time.time()
-
     while not userdata["subscribed"]:
         if time.time() - start_time > SUBSCRIPTION_TIMEOUT:
             raise TimeoutError("No se ha recibido la confirmación SUBACK.")
@@ -151,10 +130,8 @@ def wait_for_subscription(client, userdata):
         if result != mqtt.MQTT_ERR_SUCCESS:
             raise RuntimeError(f"Error esperando SUBACK. Código: {result}")
 
-
+#Desconexion
 def disconnect_mqtt_client(client):
-    """Desconecta el cliente MQTT de forma segura."""
-
     try:
         client.disconnect()
         client.loop(timeout=0.1)
@@ -162,12 +139,8 @@ def disconnect_mqtt_client(client):
         pass
 
 
-# ============================================================
-# RESUMEN
-# ============================================================
-
+#Resumen del programa
 def print_summary(userdata):
-    """Muestra el resumen de recepción."""
 
     print("\n========== RESUMEN MQTT ==========")
     print(f"Mensajes recibidos: {userdata['received_count']}")
@@ -175,19 +148,8 @@ def print_summary(userdata):
     print("=================================\n")
 
 
-# ============================================================
-# MODO SUSCRIPTOR
-# ============================================================
-
+#Modo subscriptor fanatico de twitch con 0 subs
 def run_mqtt_demo(broker, port, count, topic_base):
-    """
-    Ejecuta el monitor MQTT.
-
-    count > 0: recibe un número determinado de mensajes.
-    count == 0: funciona indefinidamente hasta Ctrl+C.
-
-    Devuelve la lista de mensajes JSON recibidos.
-    """
 
     client, userdata = create_mqtt_client(topic_base)
 
@@ -226,7 +188,6 @@ def run_mqtt_demo(broker, port, count, topic_base):
 # ============================================================
 
 def generate_telemetry(seq):
-    """Genera una trama sintética para probar MQTT."""
 
     robot_id = random.choice(["ROBOT_AGV_01", "ROBOT_AGV_02"])
     probability = random.random()
@@ -406,12 +367,8 @@ def valid_port(value):
 
     return port
 
-
-# ============================================================
-# ARGUMENTOS CLI
-# ============================================================
-
-def parse_args():
+if __name__ == "__main__":
+#Argumentos
     parser = argparse.ArgumentParser(description="Monitor y publicador MQTT de telemetría.")
     parser.add_argument("--port", type=valid_port, default=DEFAULT_PORT, help="Puerto del broker MQTT.")
     parser.add_argument("--mode", choices=["sub", "pub", "both"], default="sub", help="Modo de ejecución.")
@@ -423,16 +380,6 @@ def parse_args():
 
     if not args.topic_base:
         parser.error("--topic-base no puede estar vacío.")
-
-    return args
-
-
-# ============================================================
-# MAIN
-# ============================================================
-
-def main():
-    args = parse_args()
 
     try:
         if args.mode == "sub":
@@ -449,7 +396,3 @@ def main():
 
     except (OSError, RuntimeError, TimeoutError, ValueError) as error:
         print(f"\n[MQTT] Error: {error}")
-
-
-if __name__ == "__main__":
-    main()
