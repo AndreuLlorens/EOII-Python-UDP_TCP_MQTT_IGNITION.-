@@ -72,9 +72,7 @@ def run_opcua_client(port=4840, num_iter=360):
         # OBTENER INDICE DEL NAMESPACE
         # ----------------------------------------------------
 
-        namespace_index = client.get_namespace_index(
-            NAMESPACE_URI
-        )
+        namespace_index = client.get_namespace_index(NAMESPACE_URI)
 
         print(f"Namespace index: {namespace_index}")
 
@@ -85,40 +83,20 @@ def run_opcua_client(port=4840, num_iter=360):
         objects = client.nodes.objects
 
         # Objeto PlantaIndustrial
-        planta = objects.get_child([
-            f"{namespace_index}:PlantaIndustrial"
-        ])
+        planta = objects.get_child([f"{namespace_index}:PlantaIndustrial"])
 
         # Variable Temperatura ambiente
-        node_ambient_temperature = planta.get_child([
-            f"{namespace_index}:Temperatura"
-        ])
+        node_ambient_temperature = planta.get_child([f"{namespace_index}:Temperatura"])
 
         # Objeto Robot1
-        robot = objects.get_child([
-            f"{namespace_index}:Robot1"
-        ])
+        robot = objects.get_child([f"{namespace_index}:Robot1"])
 
         # Variables del robot
-        node_pos_x = robot.get_child([
-            f"{namespace_index}:R1Pos_x"
-        ])
-
-        node_pos_y = robot.get_child([
-            f"{namespace_index}:R1Pos_y"
-        ])
-
-        node_battery = robot.get_child([
-            f"{namespace_index}:Bateria"
-        ])
-
-        node_motor_temperature = robot.get_child([
-            f"{namespace_index}:TempMotor"
-        ])
-
-        node_state = robot.get_child([
-            f"{namespace_index}:Estado"
-        ])
+        node_pos_x = robot.get_child([f"{namespace_index}:R1Pos_x"])
+        node_pos_y = robot.get_child([f"{namespace_index}:R1Pos_y"])
+        node_battery = robot.get_child([f"{namespace_index}:Bateria"])
+        node_motor_temperature = robot.get_child([f"{namespace_index}:TempMotor"])
+        node_state = robot.get_child([f"{namespace_index}:Estado"])
 
         print("Nodos OPC UA localizados correctamente.\n")
 
@@ -136,13 +114,9 @@ def run_opcua_client(port=4840, num_iter=360):
             # 1. GENERAR Y ESCRIBIR TEMPERATURA AMBIENTE
             # -----------------------------------------------
 
-            ambient_temperature = generate_ambient_temperature(
-                ambient_temperature
-            )
+            ambient_temperature = generate_ambient_temperature(ambient_temperature)
 
-            node_ambient_temperature.set_value(
-                ambient_temperature
-            )
+            node_ambient_temperature.set_value(ambient_temperature)
 
             # -----------------------------------------------
             # 2. LEER VARIABLES DEL ROBOT
@@ -161,10 +135,7 @@ def run_opcua_client(port=4840, num_iter=360):
             # 3. DETECTAR ALARMAS
             # -----------------------------------------------
 
-            is_alarm = (
-                isinstance(state, str)
-                and state.startswith("ALARM_")
-            )
+            is_alarm = isinstance(state, str) and state.startswith("ALARM_")
 
             alarm_label = "[ALARMA] " if is_alarm else ""
 
@@ -172,15 +143,7 @@ def run_opcua_client(port=4840, num_iter=360):
             # 4. MOSTRAR INFORMACION
             # -----------------------------------------------
 
-            print(
-                f"{alarm_label}"
-                f"[Ciclo {iteration}] "
-                f"Posición: ({pos_x:.2f}, {pos_y:.2f}) m | "
-                f"Batería: {battery:.1f} % | "
-                f"TempMotor: {motor_temperature:.1f} °C | "
-                f"Estado: {state} | "
-                f"TempAmbiente: {ambient_temperature:.2f} °C"
-            )
+            print(f"{alarm_label}[Ciclo {iteration}] Posición: ({pos_x:.2f}, {pos_y:.2f}) m | Batería: {battery:.1f} % | TempMotor: {motor_temperature:.1f} °C | Estado: {state} | TempAmbiente: {ambient_temperature:.2f} °C")
 
             # -----------------------------------------------
             # 5. DETECTAR CAMBIOS DE ESTADO
@@ -190,10 +153,7 @@ def run_opcua_client(port=4840, num_iter=360):
 
                 if state != previous_state:
 
-                    print(
-                        f"[CAMBIO DE ESTADO] "
-                        f"Robot1: {previous_state} -> {state}"
-                    )
+                    print(f"[CAMBIO DE ESTADO] Robot1: {previous_state} -> {state}")
 
             previous_state = state
 
@@ -226,9 +186,7 @@ def run_opcua_client(port=4840, num_iter=360):
                 print("[INFO] Conexión OPC UA cerrada.")
 
             except Exception as error:
-                print(
-                    f"[ERROR] No se pudo cerrar la conexión: {error}"
-                )
+                print(f"[ERROR] No se pudo cerrar la conexión: {error}")
 
     # --------------------------------------------------------
     # RESUMEN FINAL
@@ -249,27 +207,11 @@ def run_opcua_client(port=4840, num_iter=360):
 
 if __name__ == "__main__":
 
-    parser = argparse.ArgumentParser(
-        description="Cliente OPC UA (EOII)"
-    )
+    parser = argparse.ArgumentParser(description="Cliente OPC UA (EOII)")
 
-    parser.add_argument(
-        "--port",
-        type=int,
-        default=4840,
-        help="Puerto del servidor OPC UA"
-    )
-
-    parser.add_argument(
-        "--num-iter",
-        type=int,
-        default=360,
-        help="Numero de ciclos (0 = ejecucion infinita)"
-    )
+    parser.add_argument("--port", type=int, default=4840, help="Puerto del servidor OPC UA")
+    parser.add_argument("--num-iter", type=int, default=360, help="Numero de ciclos (0 = ejecucion infinita)")
 
     args = parser.parse_args()
 
-    run_opcua_client(
-        port=args.port,
-        num_iter=args.num_iter
-    )
+    run_opcua_client(port=args.port, num_iter=args.num_iter)
