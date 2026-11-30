@@ -85,6 +85,9 @@ class MultithreadedTCPApp:
                         }
 
                         self.send_json(conn, ack)
+                        print(f"[TCP] {addr} | {trama['robot_id']} seq={trama['seq']} -> {estado}")
+                        
+
 
                     except (json.JSONDecodeError, KeyError, TypeError):
 
