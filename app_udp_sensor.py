@@ -84,12 +84,13 @@ class AGV(threading.Thread):
                     UDP_socket.sendto(Message, server_adress_gateway)
                     if(DIRECTION_TO_IGNITION != 0 ):
                         UDP_socket.sendto(Message, server_adress_ignition)
-                    
+                    print("Enviando UDP:", Message)
                     iter = iter + 1
                     #this fragment only is for check udp_json_lost to send a json
                     
                     time.sleep(DELAY_UDP_SEND_MESSAGES)
             UDP_socket.close()
+            print("FIN DE UDP")
             self.kill_thread = 1
     
     def update_AGV_var(self):
