@@ -41,7 +41,6 @@ class AGV(threading.Thread):
         self.status = str(status)
         self.kill_thread = 0 
         self.semaphore = threading.Condition()
-        self.semaphore_battery = threading.Condition()
 
     def run(self):
         self.udpate_AGV_var_task()
