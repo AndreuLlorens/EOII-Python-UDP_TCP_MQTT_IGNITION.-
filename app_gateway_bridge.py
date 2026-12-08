@@ -21,22 +21,74 @@ class DataGatewayBridge(threading.Thread):
         #None value is only Init the var 
         self.udp_mens = None
         self.tcp_ACK_mens = None
-
         self.tcp_reader = None
+        #sockets var
+        self.socket_UDP = None 
+        self.socket_TCP = None
+        self.ultimo_val_seq = None
+        #MQTT var
+        self.MQTT_var = None
+        self.last_seq = None
+        #opcUA vars 
+        self.opcua_client = None
+        self.idx_opcua = None
+        self.raiz_opcua = None 
+        self.last_seqOPCUA = None
+
+    def init_sockets_and_communications(self):
+        self.socket_UDP = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.socket_UDP.bind(self.asign_port_to_send(self.udp_port)) #asign port and IP
+        try: 
+            self.socket_TCP = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self.socket_TCP.connect((TCP_DIRECTION, self.tcp_port))
+            self.tcp_reader = self.socket_TCP.makefile("r", encoding= "utf-8")
+        except socket.error as err:
+            print("TCP fail {self.tcp_port}: {err}")
+            self.socket_TCP = None
+            self.tcp_reader = None
+        try:
+            self.MQTT_var = mqtt.Client()
+            self.MQTT_var.connect(MQTT_DIRECTION, self.mqtt_port)
+            self.MQTT_var.loop_start()
+        except OSError as err:
+            print("MQTT fail {self.mqtt_port}: {err}") 
+            
+        try:
+            url = f"opc.tcp://127.0.0.1:{self.opcua_port}/freeopcua/server/"
+            self.opcua_client = Client(url, timeout=2)
+            self.opcua_client.connect()
+            self.idx_opcua = self.opcua_client.get_namespace_index("urn:freeopcua:python:server")
+            self.raiz_opcua = self.opcua_client.nodes.root
+        except Exception as err: 
+            print("OPCUA FAIL {self.opcua_port} : {err}")
+            self.opcua_client = None
+            self.idx_opcua = None
+            self.raiz_opcua = None
+
+        
 
 
     def start_bridge(self):
         start_count = 0 
+        self.init_sockets_and_communications()
         while (self.num_iter == 0) or (start_count < self.num_iter):
             self.udp_server_task()
-            time.sleep(0.02)
             self.TCP_client_task()
-            time.sleep(0.02)
             self.MQTT_publisher_task()
-            time.sleep(0.02)
             self.OPC_UA_TASK()
-            time.sleep(0.02)
             start_count = start_count + 1 
+        if self.socket_UDP is not None:
+            self.socket_UDP.close()
+
+        if self.socket_TCP is not None:
+            self.socket_TCP.close()
+
+        if self.MQTT_var is not None:
+            self.MQTT_var.disconnect()
+            self.MQTT_var.loop_stop()
+
+        if self.opcua_client is not None:
+            self.opcua_client.disconnect()
 
     def run(self):
         self.start_bridge()
@@ -44,10 +96,6 @@ class DataGatewayBridge(threading.Thread):
     UDP Serer Task
     Author Andreu LLorens Martínez 
     """
-    def create_udp_socket(self):
-        udp_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        return udp_socket
-    
     def asign_port_to_send(self, IP_port):
         server_addres = ('127.0.0.1', IP_port)
         return server_addres
@@ -57,112 +105,79 @@ class DataGatewayBridge(threading.Thread):
         return data    
 
     def udp_server_task(self):
-        server_udp_socket = self.create_udp_socket() #create the udp sock
-        server_udp_socket.bind(self.asign_port_to_send(self.udp_port)) #asign port and IP 
-        copy_of_udp = 0
-       
-        UDP_mens, direccion =  server_udp_socket.recvfrom(4096) #udp packet of client 
-        copy_of_udp = UDP_mens.decode("utf-8")
+        try: 
+            UDP_mens, direccion =  self.socket_UDP.recvfrom(4096) #udp packet of client 
+        except Exception:
+            print("UDP LOST BUT IS UDP.")
+            self.udp_mens = None
+            return
         #this udp_mens is json 
         print("Reading UDP")
         self.udp_mens =  UDP_mens.decode("utf-8") #this global var get the data for UDP 
-        #print(UDP_mens)
-        time.sleep(0.05)
-        server_udp_socket.close()
     """
     TCP Client/Server Task
     Author Andreu LLorens Martínez 
     """
-    def create_TCP_socket(self):
-        tcp_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        return tcp_socket
-
     def TCP_client_task(self):
-        TCP_task_socket = self.create_TCP_socket()
-        try: 
-            TCP_task_socket.connect((TCP_DIRECTION, self.tcp_port))
-            self.tcp_reader = TCP_task_socket.makefile("r", encoding= "utf-8")
-            print("TCP hecho ")
-        except socket.error as err:
-            print ("NO server man NO NO NO FOUND PLS PAY YOUR LIGHT ")
-        ultimo_val_seq = None
-        
         copy_of_UDP_men = self.udp_mens
         if copy_of_UDP_men is not None:
             try:
                 trama = json.loads(copy_of_UDP_men)
             except ValueError as err:
                 print("Error en json", {err})
-            if(trama.get("seq") == ultimo_val_seq):
-                time.sleep(0.1)
-            ultimo_val_seq = trama.get("seq")
-            server_status = "SIN_EVALUAR"
-            try:
-                if self.tcp_reader is None:
-                    raise OSError("No TCP conexion")
-                TCP_task_socket.sendall((copy_of_UDP_men + "\n").encode("utf-8"))
-                ACK_read = json.loads(self.tcp_reader.readline())
-                if (ACK_read.get("status") == "ACK"):
-                    server_status = ACK_read["server_status"]
-            
-            except(OSError, ValueError) as err:
-                print("Fail in tcp ", {err})
-            trama["server_status"] = server_status
-            self.tcp_ACK_mens = trama
-            time.sleep(0.05) #PLS NO DELETE  = TCP SERVER DIE due to the buffer reach full capacity and die 
-        TCP_task_socket.close()
+                self.tcp_ACK_mens = None
+                return
+            if(trama.get("seq") == self.ultimo_val_seq):
+                print("SAME SEQ ")
+                self.tcp_ACK_mens = None
+                return
+            #rep seq 
+            else:
+                self.ultimo_val_seq = trama.get("seq")
+                server_status = "SIN_EVALUAR"
+                try:
+                    if self.tcp_reader is None:
+                        raise OSError("No TCP conexion")
+                    self.socket_TCP.sendall((copy_of_UDP_men + "\n").encode("utf-8"))
+                    ACK_read = json.loads(self.tcp_reader.readline())
+                    if (ACK_read.get("status") == "ACK"):
+                        server_status = ACK_read["server_status"]
+                
+                except(OSError, ValueError) as err:
+                    print("Fail in tcp ", {err})
+                trama["server_status"] = server_status
+                self.tcp_ACK_mens = trama
+        
     """
     MQTT Publisher
     Autor Andreu Lloorens Martínez
     """
     def MQTT_publisher_task(self):
-        client = mqtt.Client()
-        last_seq = None
-        try:
-            client.connect(MQTT_DIRECTION, self.mqtt_port)
-            client.loop_start()
-        except OSError as err:
-            print("MQTT fial ")
-    
         mqtt_mens = self.tcp_ACK_mens
         #I NEED TO PUBLISH THE ACK 
-        if (mqtt_mens is not None) and (mqtt_mens["seq"] != last_seq): 
-            client.publish(TOPIC_MQTT_PUBLISHER, json.dumps(mqtt_mens))
-            last_seq = mqtt_mens["seq"]
-            time.sleep(0.05)
-        client.disconnect()
-        client.loop_stop()
-
+        if (mqtt_mens is not None) and (mqtt_mens["seq"] !=  self.last_seq): 
+            self.MQTT_var.publish(TOPIC_MQTT_PUBLISHER, json.dumps(mqtt_mens))
+            self.last_seq = mqtt_mens["seq"]
     """
     OPC-UA CLient
     Author: Andreu Llorens Martínez 
     """
     def OPC_UA_TASK(self):
-        url = f"opc.tcp://127.0.0.1:{self.opcua_port}/freeopcua/server/"
         try:
-            with Client(url, timeout=2) as client:
-                idx = client.get_namespace_index("urn:freeopcua:python:server")
-                raiz = client.nodes.root
-                ruta = ["0:Objects", f"{idx}:Robot1"]
-                pos_x = raiz.get_child(ruta + [f"{idx}:R1Pos_x"])
-                pos_y = raiz.get_child(ruta + [f"{idx}:R1Pos_y"])
-                bat   = raiz.get_child(ruta + [f"{idx}:Bateria"])
-                temp  = raiz.get_child(ruta + [f"{idx}:TempMotor"])
-                state = raiz.get_child(ruta + [f"{idx}:Estado"])
-
-                last_seq = None
-                
+                ruta = ["0:Objects", f"{self.idx_opcua}:Robot1"]
+                bat   = self.raiz_opcua.get_child(ruta + [f"{self.idx_opcua}:Bateria"])
+                temp  = self.raiz_opcua.get_child(ruta + [f"{self.idx_opcua}:TempMotor"])
+                pos_x = self.raiz_opcua.get_child(ruta + [f"{self.idx_opcua}:R1Pos_x"])
+                pos_y = self.raiz_opcua.get_child(ruta + [f"{self.idx_opcua}:R1Pos_y"])
+                state = self.raiz_opcua.get_child(ruta + [f"{self.idx_opcua}:Estado"])
                 data = self.tcp_ACK_mens        # ya es un diccionario
-                if data is not None and data["seq"] != last_seq:
+                if data is not None and data["seq"] != self.last_seqOPCUA:
                     pos_x.write_value(float(data["pos_x"]))
                     pos_y.write_value(float(data["pos_y"]))
                     bat.write_value(float(data["battery"]))
                     temp.write_value(float(data["temp_motor"]))
                     state.write_value(str(data["server_status"]))
-                    last_seq = data["seq"]
-                    
-                
-                time.sleep(0.05)
+                    self.last_seqOPCUA = data["seq"]
         except Exception as err:
             print(f"[BRIDGE] Fallo OPC UA: {err}")
 

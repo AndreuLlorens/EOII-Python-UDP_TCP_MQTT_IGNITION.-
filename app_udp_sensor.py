@@ -20,7 +20,6 @@ DELAY_UDP_SEND_MESSAGES = None
 
 SIZE_OF_MESSAGE_SERVER_BRIDGE_UDP = 4096
 
-
 #charge var 
 AGV_BATTERY_GO_TO_CHARGE = 15.0
 CHARGE_POINTS = float(2.0)
@@ -28,7 +27,6 @@ CHARGE_BATTERY_PERDIOD = float(1)
 LIMIT_BATTERY_TO_RESTART_WORKING = float(95.0)
 
 ITER_PROG_TASK = None
-
 
 class AGV(threading.Thread):
     def __init__ (self, id, seq, timestamp, pos_x, pos_y, battery, temp_motor, status):
@@ -48,7 +46,6 @@ class AGV(threading.Thread):
     def run(self):
         self.udpate_AGV_var_task()
         self.UDP_task() #this is not a thread it can be a thread but is the main thread only 
-
 
     def create_UDP(self):
         udp_socket = socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
@@ -117,7 +114,7 @@ class AGV(threading.Thread):
                     self.status = 'CHARGING'
 
             if(I_need_charge < AGV_BATTERY_GO_TO_CHARGE):
-                while True:
+                while (self.kill_thread == 0):
                     with self.semaphore:
                         if(self.battery >= LIMIT_BATTERY_TO_RESTART_WORKING):
                             break
@@ -129,7 +126,7 @@ class AGV(threading.Thread):
     
     def udpate_AGV_var_task(self):
         #I throw a thread to update the Agv var while the udp is ON 
-        th1 = threading.Thread(target=self.update_AGV_var)
+        th1 = threading.Thread(target=self.update_AGV_var, daemon= True)
         th1.start()
         
 
@@ -154,10 +151,4 @@ if __name__ == "__main__":
     parser.add_argument("--period", type = float, default= 0.5, help= "Period (Default 0.5)")
     args = parser.parse_args()
 
-    DIRECTION_TO_GATEWAY = args.port
-    DIRECTION_TO_IGNITION = args.scada_port
-    ITER_PROG_TASK = args.num_iter
-    UDP_AGV_PERIOD = args.period
-    DELAY_UDP_SEND_MESSAGES =  args.period
-
-    run_udp_sensor(port=args.port, iterations=args.num_iter,scada_port= args.scada_port)
+    run_udp_sensor(port=args.port, iterations=args.num_iter,scada_port= args.scada_port, period= args.period)
