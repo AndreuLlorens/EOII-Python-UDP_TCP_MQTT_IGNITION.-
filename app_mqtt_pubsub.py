@@ -1,3 +1,6 @@
+"""
+py -3.14 app_mqtt_pubsub.py --mode sub --num-iter 0
+"""
 import argparse
 import json
 import random
