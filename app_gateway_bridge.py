@@ -97,7 +97,7 @@ class DataGatewayBridge(threading.Thread):
         self.start_bridge()
     """
     UDP Serer Task
-    Author Andreu LLorens Martínez 
+    Author Andreu LLorens 
     """
     def asign_port_to_send(self, IP_port):
         server_addres = ('127.0.0.1', IP_port)
