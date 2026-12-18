@@ -1,6 +1,6 @@
 """
 This code is for UDP code
-Author: Andreu Llorens Martínez
+Author: Andreu Llorens
 py -3.14 app_udp_sensor.py --port 3000 --scada-port 3001 --num-iter 0
 """
 import socket
